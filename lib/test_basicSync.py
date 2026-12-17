@@ -18,6 +18,7 @@ Note on effects of removing local state db (1.6):
 """
 
 from smashbox.utilities import * 
+from smashbox.utilities import catalogue
 
 import glob
 from smashbox.utilities.reflection import SharedObject
@@ -71,29 +72,35 @@ for s in [1, 5000, 15000, 50000]:
                              'basicSync_rmLocalStateDB':t,
                              'basicSync_subdirPath':p } )
 
-def expect_content(fn: str, md5: str) -> None:
-    actual_md5 = md5sum(fn)
+def expect_content(fn: str, md5: str) -> bool:
+    actual_md5 = md5sum(fn) if os.path.exists(fn) else None
     error_check(actual_md5 == md5, "inconsistent md5 of %s: expected %s, got %s"%(fn,md5,actual_md5))
+    return actual_md5 == md5
 
-def expect_no_deleted_files(d: str) -> None:
-    expect_deleted_files(d,[])
+def expect_no_deleted_files(d: str) -> bool:
+    return expect_deleted_files(d,[])
 
-def expect_deleted_files(d: str, expected_deleted_files: list[str]) -> None:
+def expect_deleted_files(d: str, expected_deleted_files: list[str]) -> bool:
     actual_deleted_files = glob.glob(os.path.join(d,'*_DELETED*'))
     logger.debug('deleted files in %s: %s',d,actual_deleted_files)
 
-    error_check(len(expected_deleted_files) == len(actual_deleted_files), "expected %d got %d deleted files"%(len(expected_deleted_files),len(actual_deleted_files)))
+    ok = len(expected_deleted_files) == len(actual_deleted_files)
+    error_check(ok, "expected %d got %d deleted files"%(len(expected_deleted_files),len(actual_deleted_files)))
 
     for fn in expected_deleted_files:
-        error_check(any([fn in dfn for dfn in actual_deleted_files]), "expected deleted file for %s not found"%fn)
+        found = any([fn in dfn for dfn in actual_deleted_files])
+        error_check(found, "expected deleted file for %s not found"%fn)
+        ok = ok and found
+    return ok
  
 
-def expect_conflict_files(d: str, expected_conflict_files: list[str]) -> None:
+def expect_conflict_files(d: str, expected_conflict_files: list[str]) -> bool:
     actual_conflict_files = glob.glob(os.path.join(d,'*conflict*.dat'))
 
     logger.debug('conflict files in %s: %s',d,actual_conflict_files)
 
-    error_check(len(expected_conflict_files) == len(actual_conflict_files), "expected %d got %d conflict files"%(len(expected_conflict_files),len(actual_conflict_files)))
+    ok = len(expected_conflict_files) == len(actual_conflict_files)
+    error_check(ok, "expected %d got %d conflict files"%(len(expected_conflict_files),len(actual_conflict_files)))
 
     exp_basefns = [os.path.splitext(fn)[0] for fn in expected_conflict_files]
 
@@ -101,10 +108,18 @@ def expect_conflict_files(d: str, expected_conflict_files: list[str]) -> None:
     logger.debug(actual_conflict_files)
 
     for bfn in exp_basefns:
-        error_check(any([bfn in fn for fn in actual_conflict_files]), "expected conflict file for %s not found"%bfn)
-    
-def expect_no_conflict_files(d: str) -> None:
-    expect_conflict_files(d,[])
+        found = any([bfn in fn for fn in actual_conflict_files])
+        error_check(found, "expected conflict file for %s not found"%bfn)
+        ok = ok and found
+    return ok
+
+def expect_no_conflict_files(d: str) -> bool:
+    return expect_conflict_files(d,[])
+
+def check_no_conflict_files(d: str) -> None:
+    """ 14.9: the creator, the winner and the checker have no conflict files. """
+    catalogue.check('14.9', expect_no_conflict_files(d), '%s has conflict files: %s' % (
+        reflection.getProcessName(), ', '.join(os.path.basename(f) for f in glob.glob(os.path.join(d,'*conflict*.dat')))))
 
     
 @add_worker
@@ -150,7 +165,7 @@ def creator(step: Step) -> None:
     step(8,'final check')
 
     final_check(subdir,shared)
-    expect_no_conflict_files(subdir) 
+    check_no_conflict_files(subdir)
 
 @add_worker
 def winner(step: Step) -> None:
@@ -191,7 +206,7 @@ def winner(step: Step) -> None:
     step(8,'final check')
 
     final_check(subdir,shared)
-    expect_no_conflict_files(subdir) 
+    check_no_conflict_files(subdir)
 
 
 # this is the loser which lost it's local state db after initial sync
@@ -259,6 +274,14 @@ def loser(step: Step) -> None:
         expect_conflict_files(subdir, ['TEST_FILE_ADDED_BOTH.dat', 'TEST_FILE_MODIFIED_BOTH.dat', 
                                   'TEST_FILE_MODIFIED_LOSER.dat', 'TEST_FILE_MODIFIED_WINNER.dat']) # because the local and remote state is different and it is assumed that this is a conflict (FIXME: in the future timestamp-based last-restort check could improve this situation)
 
+    # 14.4/5.1 and 14.7/5.4: the loser keeps its own content in a conflict file
+    for ids, fn in [(['14.4', '5.1'], 'TEST_FILE_MODIFIED_BOTH.dat'), (['14.7', '5.4'], 'TEST_FILE_ADDED_BOTH.dat')]:
+        conflicts = glob.glob(os.path.join(subdir, '*%s*conflict*.dat' % os.path.splitext(fn)[0])) + \
+                    glob.glob(os.path.join(subdir, '%s*conflict*' % os.path.splitext(fn)[0]))
+        conflicts = sorted(set(conflicts))
+        catalogue.check(ids, len(conflicts) == 1, 'the loser has %d conflict files for %s (expected 1): %s' % (
+            len(conflicts), fn, ', '.join(os.path.basename(c) for c in conflicts)))
+
 @add_worker
 def checker(step: Step) -> None:
     shared = reflection.getSharedObject()
@@ -272,7 +295,7 @@ def checker(step: Step) -> None:
     step(8,'final check')
 
     final_check(subdir,shared)
-    expect_no_conflict_files(subdir) 
+    check_no_conflict_files(subdir)
 
 
 def final_check(d: str, shared: SharedObject) -> None:
@@ -281,22 +304,30 @@ def final_check(d: str, shared: SharedObject) -> None:
     """
 
     list_files(d)
-    expect_content(os.path.join(d,'TEST_FILE_MODIFIED_NONE.dat'), shared['md5_creator'])
+    who = reflection.getProcessName()
 
-    expect_content(os.path.join(d,'TEST_FILE_ADDED_LOSER.dat'), shared['md5_loser'])
+    def content(ids: str | list[str], name: str, md5: str, what: str) -> bool:
+        ok = expect_content(os.path.join(d, name), md5)
+        catalogue.check(ids, ok, '%s: %s does not have %s' % (who, name, what))
+        return ok
+
+    content('14.1', 'TEST_FILE_MODIFIED_NONE.dat', shared['md5_creator'], 'the original content')
+
+    content('14.5', 'TEST_FILE_ADDED_LOSER.dat', shared['md5_loser'], "the loser's content")
 
     if not rmLocalStateDB:
-        expect_content(os.path.join(d,'TEST_FILE_MODIFIED_LOSER.dat'), shared['md5_loser'])
+        content('14.2', 'TEST_FILE_MODIFIED_LOSER.dat', shared['md5_loser'], "the loser's content")
     else:
         expect_content(os.path.join(d,'TEST_FILE_MODIFIED_LOSER.dat'), shared['md5_creator']) # in this case, a conflict is created on the loser and file on the server stays the same
 
-    expect_content(os.path.join(d,'TEST_FILE_ADDED_WINNER.dat'), shared['md5_winner'])
-    expect_content(os.path.join(d,'TEST_FILE_MODIFIED_WINNER.dat'), shared['md5_winner']) 
-    expect_content(os.path.join(d,'TEST_FILE_ADDED_BOTH.dat'), shared['md5_winner'])     # a conflict on the loser, server not changed
-    expect_content(os.path.join(d,'TEST_FILE_MODIFIED_BOTH.dat'), shared['md5_winner'])  # a conflict on the loser, server not changed
+    content('14.6', 'TEST_FILE_ADDED_WINNER.dat', shared['md5_winner'], "the winner's content")
+    content('14.3', 'TEST_FILE_MODIFIED_WINNER.dat', shared['md5_winner'], "the winner's content")
+    content(['14.7', '5.4'], 'TEST_FILE_ADDED_BOTH.dat', shared['md5_winner'], "the winner's content")     # a conflict on the loser, server not changed
+    content(['14.4', '5.1'], 'TEST_FILE_MODIFIED_BOTH.dat', shared['md5_winner'], "the winner's content")  # a conflict on the loser, server not changed
 
     if not rmLocalStateDB:
-        expect_no_deleted_files(d) # normally any deleted files should not come back
+        catalogue.check('14.8', expect_no_deleted_files(d), '%s: deleted files came back: %s' % (
+            who, ', '.join(os.path.basename(f) for f in glob.glob(os.path.join(d,'*_DELETED*'))))) # normally any deleted files should not come back
     else:
         expect_deleted_files(d, ['TEST_FILE_DELETED_LOSER.dat', 'TEST_FILE_DELETED_WINNER.dat']) # but not TEST_FILE_DELETED_BOTH.dat !
         expect_content(os.path.join(d,'TEST_FILE_DELETED_LOSER.dat'), shared['md5_creator']) # this file should be downloaded by the loser because it has no other choice (no previous state to compare with)

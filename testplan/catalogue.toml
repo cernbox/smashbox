@@ -1,0 +1,709 @@
+# Test catalogue: every test of the sync client test plan, with its ID.
+#
+# bin/smash-report reads this file and the results of the smashbox runs, and writes the
+# results document. A test file reports a result for an ID with
+# smashbox.utilities.catalogue.check() or .server_bug().
+#
+# client: "Both", "CS" (cernbox-sync) or "NC" (Nextcloud). A test for one client only
+# gets N/A in the columns of the other client.
+# smashbox: the smashbox test file that reports this ID. Empty: not automated.
+
+title = "Sync client tests against reva"
+
+[[section]]
+id = "1"
+title = "Account and connection"
+
+[[section.test]]
+id = "1.1"
+client = "Both"
+test = "Add an account."
+expected = "Login flow v2 opens the browser and creates an app password. The client connects."
+
+[[section.test]]
+id = "1.2"
+client = "Both"
+test = "Connect to the server."
+expected = "The client accepts the server version. It shows no \"unsupported server\" warning."
+
+[[section.test]]
+id = "1.3"
+client = "Both"
+test = "Revoke the app password on the server."
+expected = "The client asks for a new login. It deletes no files."
+
+[[section.test]]
+id = "1.4"
+client = "CS"
+test = "Open the space picker in the setup wizard."
+expected = "The picker (Graph `/me/drives`) shows the personal space, the project spaces and the received shares."
+
+[[section.test]]
+id = "1.5"
+client = "Both"
+test = "Import folders from the ownCloud/CERNBox client."
+expected = "The first sync transfers only the changes. Folders that use VFS are not imported."
+
+[[section]]
+id = "2"
+title = "Basic sync"
+
+[[section.test]]
+id = "2.1"
+client = "Both"
+test = "Create a file, a folder and a nested tree locally."
+expected = "The client uploads all of them."
+smashbox = "test_cat_basic"
+
+[[section.test]]
+id = "2.2"
+client = "Both"
+test = "Create a file, a folder and a nested tree on the server."
+expected = "The client downloads all of them."
+smashbox = "test_cat_basic"
+
+[[section.test]]
+id = "2.3"
+client = "Both"
+test = "Change a file locally. Change a different file on the server."
+expected = "The client uploads the local change and downloads the remote change."
+smashbox = "test_cat_basic"
+
+[[section.test]]
+id = "2.4"
+client = "Both"
+test = "Delete a file locally. Delete a different file on the server."
+expected = "The local delete removes the file on the server and puts it in the trashbin. The remote delete removes the file locally."
+smashbox = "test_cat_basic"
+
+[[section.test]]
+id = "2.5"
+client = "Both"
+test = "Create a zero-byte file and an empty folder."
+expected = "Both sync."
+smashbox = "test_cat_basic"
+
+[[section.test]]
+id = "2.6"
+client = "Both"
+test = "Sync files of 100 MB, 2 GB and 10 GB. Do one transfer that takes more than 60 s."
+expected = "All files sync correctly."
+smashbox = "test_cat_bigfiles"
+
+[[section.test]]
+id = "2.7"
+client = "Both"
+test = "Sync 10,000 small files in one folder. Sync a tree that is 50 levels deep."
+expected = "All files sync."
+smashbox = "test_cat_manyfiles"
+
+[[section.test]]
+id = "2.8"
+client = "Both"
+test = "Restart the client with no changes."
+expected = "The client transfers no files again."
+smashbox = "test_cat_basic"
+
+[[section]]
+id = "3"
+title = "Rename and move"
+
+[[section.test]]
+id = "3.1"
+client = "Both"
+test = "Rename a shared file with versions locally."
+expected = "The client sends MOVE. The fileid, shares and versions stay."
+smashbox = "test_cat_move"
+
+[[section.test]]
+id = "3.2"
+client = "Both"
+test = "Rename a folder that holds 1,000 files."
+expected = "The client sends one MOVE."
+smashbox = "test_cat_move"
+
+[[section.test]]
+id = "3.3"
+client = "Both"
+test = "Move a file to a different folder. Move a folder into a different folder."
+expected = "The server shows the new location."
+smashbox = "test_cat_move"
+
+[[section.test]]
+id = "3.4"
+client = "Both"
+test = "Rename a file and change only the case (`Foo.txt` to `foo.txt`)."
+expected = "The server shows the new name. No duplicate appears."
+smashbox = "test_cat_move"
+
+[[section.test]]
+id = "3.5"
+client = "Both"
+test = "Rename a file in the web UI."
+expected = "The client renames the file locally. Its content is not downloaded again."
+smashbox = "test_cat_move"
+
+[[section]]
+id = "4"
+title = "File names"
+
+[[section.test]]
+id = "4.1"
+client = "Both"
+test = "Sync names in Unicode, with emoji and CJK (Chinese, ...)."
+expected = "The names sync with no duplicates."
+smashbox = "test_unicodejam"
+
+[[section.test]]
+id = "4.2"
+client = "Both"
+test = "Sync names with `# % ? & + ; ' \"`, spaces, leading spaces, trailing spaces and a trailing dot."
+expected = "The names sync, or the client shows a clear error."
+smashbox = "test_cat_names"
+
+[[section.test]]
+id = "4.3"
+client = "Both"
+test = "Create a remote file with `: \\ * < > \\|` in the name. Sync it to Windows."
+expected = "The client marks the file as not syncable. It does not crash."
+smashbox = "test_cat_names"
+
+[[section.test]]
+id = "4.4"
+client = "Both"
+test = "Sync a 255-byte name. On Windows, sync a path longer than 260 characters."
+expected = "The file syncs, or the client shows a clear error."
+smashbox = "test_cat_names"
+
+[[section.test]]
+id = "4.5"
+client = "Both"
+test = "Put `a.txt` and `A.txt` on the server. Sync to Windows and macOS."
+expected = "The client reports a case clash. No data is lost."
+smashbox = "test_cat_names"
+
+[[section.test]]
+id = "4.6"
+client = "Both"
+test = "Sync hidden files with the setting on and off (CS: `sync_hidden_files`)."
+expected = "The client follows the setting."
+smashbox = "test_cat_hidden"
+
+[[section]]
+id = "5"
+title = "Conflicts"
+
+[[section.test]]
+id = "5.1"
+client = "Both"
+test = "Change the same file locally and on the server between two syncs."
+expected = "The client creates a \"conflicted copy\"."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "5.2"
+client = "Both"
+test = "Delete a file on the server and change it locally."
+expected = "The file is uploaded again? (Not sure what we want as behaviour here...)"
+smashbox = "test_cat_conflicts"
+
+[[section.test]]
+id = "5.3"
+client = "Both"
+test = "Delete a file locally and change it on the server."
+expected = "The client downloads the file again."
+smashbox = "test_cat_conflicts"
+
+[[section.test]]
+id = "5.4"
+client = "Both"
+test = "Create the same name locally and on the server with different content."
+expected = "The client creates a conflict copy. No data is lost."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "5.5"
+client = "Both"
+test = "Delete a folder on the server while you add a file in it locally."
+expected = "The single file is uploaded again?"
+smashbox = "test_cat_conflicts"
+
+[[section.test]]
+id = "5.6"
+client = "Both"
+test = "Delete the conflict copy."
+expected = "The entry is removed from the Conflicts / Activity page."
+
+[[section.test]]
+id = "5.7"
+client = "Both"
+test = "Create a conflict"
+expected = "The conflicted copy is also uploaded"
+smashbox = "test_cat_conflicts"
+
+[[section]]
+id = "6"
+title = "Selective sync"
+
+[[section.test]]
+id = "6.1"
+client = "Both"
+test = "Exclude a subfolder at setup. Exclude and include folders later."
+expected = "An excluded folder is removed locally and stays on the server. An included folder is downloaded."
+
+[[section.test]]
+id = "6.2"
+client = "Both"
+test = "Create a new remote folder larger than 500 MB."
+expected = "The client asks for confirmation before syncing, in normal mode."
+
+[[section]]
+id = "7"
+title = "Virtual files"
+
+[[section.test]]
+id = "7.1"
+client = "Both"
+test = "Turn on VFS on Windows."
+expected = "Placeholders show the correct size and icon(s)."
+
+[[section.test]]
+id = "7.2"
+client = "Both"
+test = "Open a placeholder."
+expected = "The client downloads the file."
+
+[[section.test]]
+id = "7.3"
+client = "Both"
+test = "Use \"Free up space\" and \"Always keep on this device\"."
+expected = "\"Free up space\" removes the local content. \"Always keep\" keeps it."
+
+[[section.test]]
+id = "7.4"
+client = "Both"
+test = "Rename and move placeholders."
+expected = "The client sends MOVE. It downloads nothing."
+
+[[section.test]]
+id = "7.5"
+client = "Both"
+test = "Delete a placeholder."
+expected = "The client deletes the file on the server."
+
+[[section.test]]
+id = "7.6"
+client = "Both"
+test = "Change an online-only file and a local file on the server."
+expected = "The client updates only the metadata of the online-only file. It downloads the local file."
+
+[[section.test]]
+id = "7.7"
+client = "Both"
+test = "Search in Explorer and show thumbnails."
+expected = "Online-only files are not downloaded."
+
+[[section.test]]
+id = "7.8"
+client = "Both"
+test = "Open an online-only file when the client is offline."
+expected = "The client shows a clear error."
+
+[[section.test]]
+id = "7.9"
+client = "Both"
+test = "Do 7.1 to 7.8 on macOS with File Provider in Finder."
+expected = "Same as 7.1 to 7.8."
+
+[[section.test]]
+id = "7.10"
+client = "Both"
+test = "Turn on VFS on Linux"
+expected = "Opening a suffix file downloads it."
+
+[[section.test]]
+id = "7.11"
+client = "Both"
+test = "Turn VFS on and off for an existing folder."
+expected = "The client uploads nothing again. No data is lost."
+
+[[section.test]]
+id = "7.12"
+client = "Both"
+test = "Switching modes is not possible while sync is not finished"
+expected = "The button to switch mode is greyed out."
+
+[[section]]
+id = "8"
+title = "Sharing"
+intro = "A shares a folder with B."
+
+[[section.test]]
+id = "8.1"
+client = "Both"
+test = "Read-write share: B changes a file, then A changes a file."
+expected = "Each change reaches the other user in one cycle."
+smashbox = "test_cat_sharing"
+
+[[section.test]]
+id = "8.2"
+client = "Both"
+test = "Read-only share: B changes, deletes and adds files locally."
+expected = "None of the deletes or modifications are uploaded to the server. Ideally, the clients show an error."
+smashbox = "test_cat_sharing"
+
+[[section.test]]
+id = "8.3"
+client = "Both"
+test = "Change the share from read-write to read-only during sync."
+expected = "The client follows the new permissions. No data is lost."
+smashbox = "test_cat_sharing2"
+
+[[section.test]]
+id = "8.4"
+client = "Both"
+test = "Revoke the share while B syncs."
+expected = "The sync is stopped for B, with a clear error. A keeps all data."
+smashbox = "test_cat_sharing2"
+
+[[section.test]]
+id = "8.5"
+client = "Both"
+test = "B deletes the root of the received share locally."
+expected = "A keeps all data."
+
+[[section.test]]
+id = "8.6"
+client = "Both"
+test = "Share with a group, and with a user who is also a member of that group."
+expected = "The share appears only once."
+
+[[section.test]]
+id = "8.7"
+client = "Both"
+test = "Use the share dialog: search for sharees, create a user share, change its permissions, unshare. Do for files and folders."
+expected = "The server shows each change."
+
+[[section.test]]
+id = "8.8"
+client = "Both"
+test = "Create a public link. Set a password, an expiry date, a label and a note, and hide download. Open the link in a browser. Dor for files and folders."
+expected = "The link works with all settings."
+
+[[section.test]]
+id = "8.9"
+client = "Both"
+test = "Use \"Copy internal link\" (`oc:privatelink`)."
+expected = "The link opens the correct file in the web UI."
+
+[[section.test]]
+id = "8.10"
+client = "Both"
+test = "Share a file."
+expected = "The shared icon (`oc:share-types`) shows in the file manager."
+
+[[section.test]]
+id = "8.11"
+client = "Both"
+test = "Sync a project space as a member and as a viewer."
+expected = "A member can change files. A viewer cannot."
+
+[[section.test]]
+id = "8.12"
+client = "Both"
+test = "Create a share and link from Web"
+expected = "The share / link is visible in the client."
+
+[[section]]
+id = "9"
+title = "ETag propagation"
+
+[[section.test]]
+id = "9.1"
+client = "Both"
+test = "Change a file 10 levels deep in the web UI."
+expected = "The client sees the change in the next cycle."
+smashbox = "test_cat_etag"
+
+[[section.test]]
+id = "9.2"
+client = "Both"
+test = "Do 9.1 in a received share and in a project space."
+expected = "Same as 9.1."
+
+[[section.test]]
+id = "9.3"
+client = "Both"
+test = "Change a file on the server while the client syncs."
+expected = "The client gets the change in the same or the next cycle."
+smashbox = "test_cat_during"
+
+[[section.test]]
+id = "9.4"
+client = "Both"
+test = "Change only the mtime of a file on the server. Keep the content."
+expected = "The client does not create a conflict."
+smashbox = "test_cat_etag"
+
+[[section]]
+id = "10"
+title = "Trashbin and versions"
+
+[[section.test]]
+id = "10.1"
+client = "Both"
+test = "Delete a file in the client. Restore it in the web UI."
+expected = "The client downloads the file."
+smashbox = "test_cat_trash"
+
+[[section.test]]
+id = "10.2"
+client = "Both"
+test = "Overwrite a file in the client. Restore the old version in the web UI."
+expected = "The server creates a version. The client downloads the restored version with no conflict."
+smashbox = "test_cat_trash"
+
+[[section]]
+id = "11"
+title = "Locks and web editors"
+
+[[section.test]]
+id = "11.1"
+client = "Both"
+test = "Open a file in Collabora or OnlyOffice. Change the same file locally."
+expected = "The upload gets 423. The client retries. No data is lost."
+
+[[section.test]]
+id = "11.2"
+client = "Both"
+test = "Open a document in local Office."
+expected = "The client ignores the Office lock files."
+smashbox = "test_cat_locks"
+
+[[section.test]]
+id = "11.3"
+client = "NC"
+test = "Open the file context menu."
+expected = "\"Lock file\" is not shown."
+
+[[section.test]]
+id = "11.4"
+client = "Both"
+test = "Lock a file via web"
+expected = "The file is also locked locally"
+
+[[section]]
+id = "12"
+title = "Errors and recovery"
+
+[[section.test]]
+id = "12.1"
+client = "Both"
+test = "Fill the quota and add a file."
+expected = "The server returns 507. The client shows a clear error and keeps the file locally."
+
+[[section.test]]
+id = "12.2"
+client = "Both"
+test = "Stop reva during a 2 GB upload and during a 2 GB download."
+expected = "No partial files on the server or on the client. The client retries."
+
+[[section.test]]
+id = "12.3"
+client = "Both"
+test = "Disconnect the network during a transfer."
+expected = "The client retries. No data is lost."
+smashbox = "test_cat_during"
+
+[[section.test]]
+id = "12.4"
+client = "Both"
+test = "Make one file fail with a 5xx error."
+expected = "The client syncs the other files."
+
+[[section.test]]
+id = "12.5"
+client = "Both"
+test = "Trigger the rate limit (429)."
+expected = "The client waits and retries."
+
+[[section.test]]
+id = "12.6"
+client = "Both"
+test = "Fill the local disk."
+expected = "The client shows a clear error. No data is lost."
+
+[[section]]
+id = "13"
+title = "Client settings"
+
+[[section.test]]
+id = "13.1"
+client = "CS"
+test = "Change `sync_interval` while the daemon runs."
+expected = "The daemon uses the new interval with no restart."
+smashbox = "test_cat_daemon"
+
+[[section.test]]
+id = "13.2"
+client = "Both"
+test = "Set upload and download bandwidth limits."
+expected = "The client stays below the limits."
+smashbox = "test_cat_bandwidth"
+
+[[section.test]]
+id = "13.3"
+client = "CS"
+test = "Set `transfer_streams` to 1 and to 16."
+expected = "The sync works with both values."
+smashbox = "test_cat_bandwidth"
+
+[[section.test]]
+id = "13.4"
+client = "CS"
+test = "Turn on `auto_sync_on_change` and change a file locally."
+expected = "A sync starts after the debounce."
+smashbox = "test_cat_daemon"
+
+[[section.test]]
+id = "13.5"
+client = "CS"
+test = "Restart the daemon during a sync. Remove a pair."
+expected = "The sync continues after the restart. The local files stay after the remove."
+
+[[section.test]]
+id = "13.6"
+client = "Both"
+test = "Create a sync pair on a folder that already exists with files inside"
+expected = "The sync client refuses"
+
+[[section.test]]
+id = "13.7"
+client = "Both"
+test = "Create a sync pair on a synced folder"
+expected = "The sync client refuses"
+
+[[section.test]]
+id = "13.8"
+client = "Both"
+test = "Create a sync pair inside a folder in a synced folder"
+expected = "The sync client refuses"
+
+[[section.test]]
+id = "13.9"
+client = "Both"
+test = "Create a sync pair inside SAMBA"
+expected = "The sync client refuses"
+
+[[section]]
+id = "14"
+title = "Smashbox: basic sync (test_basicSync)"
+intro = "Four clients: the creator makes the files, the winner and the loser change them (the winner syncs first), and the checker only downloads at the end. All clients must end with the same server state."
+
+[[section.test]]
+id = "14.1"
+client = "Both"
+test = "A file that no client changes after the first sync."
+expected = "All clients have the original content."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.2"
+client = "Both"
+test = "A file that only the loser changes."
+expected = "All clients have the loser's content."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.3"
+client = "Both"
+test = "A file that only the winner changes."
+expected = "All clients have the winner's content."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.4"
+client = "Both"
+test = "A file that the winner and the loser both change."
+expected = "All clients have the winner's content. The loser has a conflict file."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.5"
+client = "Both"
+test = "A new file that only the loser adds."
+expected = "All clients have the loser's file."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.6"
+client = "Both"
+test = "A new file that only the winner adds."
+expected = "All clients have the winner's file."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.7"
+client = "Both"
+test = "A new file with the same name that the winner and the loser both add."
+expected = "All clients have the winner's file. The loser has a conflict file."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.8"
+client = "Both"
+test = "Files that the loser, the winner, or both delete."
+expected = "The files do not come back on any client."
+smashbox = "test_basicSync"
+
+[[section.test]]
+id = "14.9"
+client = "Both"
+test = "Conflict files on the clients that did not have a conflict (creator, winner, checker)."
+expected = "These clients have no conflict files."
+smashbox = "test_basicSync"
+
+[[section]]
+id = "15"
+title = "Smashbox: Unicode names (test_unicodejam)"
+intro = "One client makes 10 files with random Unicode names (plane 0, up to 50 characters). The content of each file is its own name."
+
+[[section.test]]
+id = "15.1"
+client = "Both"
+test = "Upload 10 files with random Unicode names."
+expected = "After the sync, the uploading client has all 10 files, with name and content intact."
+smashbox = "test_unicodejam"
+
+[[section.test]]
+id = "15.2"
+client = "Both"
+test = "A second client downloads the 10 files."
+expected = "The second client has all 10 files, with name and content intact."
+smashbox = "test_unicodejam"
+
+[[section]]
+id = "16"
+title = "Smashbox: mtime propagation (test_mtimes)"
+intro = "One client uploads a file and two new versions of it. A second client downloads each version and compares the mtime."
+
+[[section.test]]
+id = "16.1"
+client = "Both"
+test = "Upload a new file."
+expected = "The second client gets the same mtime (at most 1 s difference, rounded to a full second)."
+smashbox = "test_mtimes"
+
+[[section.test]]
+id = "16.2"
+client = "Both"
+test = "Upload a new version as a new local file (new inode)."
+expected = "The second client gets the same mtime (at most 1 s difference, rounded to a full second)."
+smashbox = "test_mtimes"
+
+[[section.test]]
+id = "16.3"
+client = "Both"
+test = "Upload a new version by appending to the same local file (same inode)."
+expected = "The second client gets the same mtime (at most 1 s difference, rounded to a full second)."
+smashbox = "test_mtimes"

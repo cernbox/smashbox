@@ -8,6 +8,7 @@ __doc__ = """ Add 1 (n) files to a directory (1 client) and check consistency ac
 
 from smashbox.utilities import *
 from smashbox.utilities.hash_files import *
+from smashbox.utilities import catalogue
 
 nfiles = 10
 
@@ -134,6 +135,9 @@ def worker0(step: Step) -> None:
 
     error_check(ngood==nfiles,'Not all files are OK! good=%d, bad=%d, expected=%d'%(ngood,nbad,nfiles))
     error_check(nbad==0,'After synch corrupted files found good=%d, bad%d, expected=%d'%(ngood,nbad,nfiles))
+    on_server = len(catalogue.Server().listing())
+    catalogue.check(['15.1', '4.1'], ngood==nfiles and nbad==0 and on_server==nfiles,
+                    'uploading client: good=%d, bad=%d, on the server %d, expected=%d'%(ngood,nbad,on_server,nfiles))
 
     if ngood==nfiles and nbad==0: logger.info('SUCCESS: %d files found',ngood)
 
@@ -156,6 +160,7 @@ def worker1(step: Step) -> None:
 
     error_check(ngood==nfiles,'Not all files are OK! good=%d, bad=%d, expected=%d'%(ngood,nbad,nfiles))
     error_check(nbad==0,'After synch corrupted files found: good=%d, bad=%d, expected=%d'%(ngood,nbad,nfiles))
+    catalogue.check(['15.2', '4.1'], ngood==nfiles and nbad==0, 'downloading client: good=%d, bad=%d, expected=%d'%(ngood,nbad,nfiles))
 
     if ngood==nfiles and nbad==0: logger.info('SUCCESS: %d files found',ngood)
 

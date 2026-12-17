@@ -12,6 +12,7 @@ Optional sleep parameter sets the additional delay between upload and download s
 from smashbox.utilities import *
 from smashbox.utilities.hash_files import *
 from smashbox.utilities import reflection
+from smashbox.utilities import catalogue
 
 oc_client_version = str(str(ocsync_version())[1:-1].replace(", ", "."))
 
@@ -92,7 +93,7 @@ def worker1(step: Step) -> None:
 
     fn = shared['filename']
 
-    for k in [3,5,7]:
+    for k, tid in [(3, '16.1'), (5, '16.2'), (7, '16.3')]:
         step(k,'Resync and check files added by worker0')
 
         time.sleep(sleep) # type: ignore[arg-type] # mypy still sees smashbox.utilities.sleep; at runtime it is the int above
@@ -106,6 +107,8 @@ def worker1(step: Step) -> None:
 
         error_check(dest.st_mtime == round(dest.st_mtime), "Propagated mtime gets rounded up to the nearest second" ) 
         error_check(abs(source.st_mtime-dest.st_mtime) <= 1.0, 'Expecting not too have more than 1s difference on mtime') # NOT TRUE!
+        catalogue.check(tid, dest.st_mtime == round(dest.st_mtime) and abs(source.st_mtime-dest.st_mtime) <= 1.0,
+                        'source mtime %f, destination mtime %f' % (source.st_mtime, dest.st_mtime))
 
 
 

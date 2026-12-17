@@ -384,7 +384,8 @@ def ocsync_version() -> tuple[int, ...]:
     logger.info("Version parsed: "+versionstring_parsed)
     logger.info("Version split: ")
     logger.info(versionstring_parsed.split("."))
-    return tuple([int(x) for x in versionstring_parsed.split(".")])
+    # only the leading digits of each part: the NC flatpak reports for example 35.0.5daily
+    return tuple([int(re.match(r"\d*", x).group() or 0) for x in versionstring_parsed.split(".")])
 
 
 # this is a local variable for each worker that keeps track of the repeat count for the current step

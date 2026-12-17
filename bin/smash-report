@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+""" Write the results document of the test catalogue as Markdown.
+
+  smash-report --column CS=~/smashdir/cernbox-sync --column NC=~/smashdir/nextcloud [--output FILE]
+
+Each --column is one client: a label and the smashdir of the runs of that client. For each test file,
+the report uses the results of the latest run (runid) in that smashdir.
+"""
+
+import argparse
+import glob
+import json
+import os
+import sys
+import tomllib
+
+MARK = {'pass': '✔️', 'fail': '❌', 'server_bug': '❓'}
+CLIENT_KEY = {'cernbox-sync': 'CS', 'nextcloud': 'NC'}
+
+top = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
+def load_results(smashdir: str) -> tuple[dict[str, list[dict]], dict]:
+    """ {id: [records]} of the latest run of each test, and the client info of the latest record. """
+    by_test: dict[str, dict[str, list[dict]]] = {}
+    for fn in glob.glob(os.path.join(os.path.expanduser(smashdir), '*', 'catalogue', '*.jsonl')):
+        with open(fn, encoding='utf-8') as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    by_test.setdefault(r['test'], {}).setdefault(r['runid'], []).append(r)
+    by_id: dict[str, list[dict]] = {}
+    info: dict = {}
+    for runs in by_test.values():
+        runid = max(runs)
+        for r in runs[runid]:
+            by_id.setdefault(r['id'], []).append(r)
+            if not info or r['time'] > info['time']:
+                info = r
+    return by_id, info
+
+
+def cell(records: list[dict]) -> tuple[str, list[str]]:
+    """ The mark (fail > server_bug > pass) and the messages of the records with that status. """
+    for status in ('fail', 'server_bug', 'pass'):
+        hit = [r for r in records if r['status'] == status]
+        if hit:
+            msgs = []
+            for r in hit:
+                if r['message'] and r['message'] not in msgs:
+                    msgs.append(r['message'])
+            return MARK[status], msgs
+    return '', []
+
+
+def esc(s: str) -> str:
+    return s.replace('|', '\\|').replace('\n', ' ')
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--catalogue', default=os.path.join(top, 'testplan', 'catalogue.toml'))
+    p.add_argument('--column', action='append', required=True, metavar='LABEL=SMASHDIR')
+    p.add_argument('--output', '-o', default='-')
+    args = p.parse_args()
+
+    with open(args.catalogue, 'rb') as f:
+        cat = tomllib.load(f)
+
+    columns = []
+    for c in args.column:
+        label, _, d = c.partition('=')
+        if not d:
+            p.error('--column needs LABEL=SMASHDIR: %s' % c)
+        results, info = load_results(d)
+        columns.append((label, results, info))
+
+    out = ['# %s (smashbox)' % cat.get('title', 'Test results'), '']
+    out.append('✔️ checked by smashbox, ❌ failed, ❓ blocked by a known server bug (the client did the correct thing), '
+               'N/A does not apply to this client. An empty cell: smashbox does not test this, or the test did not run.')
+    out.append('')
+    for label, _, info in columns:
+        if info:
+            out.append('- %s: %s, %s, server %s, run %s' % (label, info.get('client_version') or info.get('client'),
+                                                            info.get('platform'), info.get('server'), info.get('runid')))
+        else:
+            out.append('- %s: no results' % label)
+    out.append('')
+
+    for sec in cat['section']:
+        out.append('## %s. %s' % (sec['id'], sec['title']))
+        out.append('')
+        if sec.get('intro'):
+            out.append(sec['intro'].strip())
+            out.append('')
+        labels = [label for label, _, _ in columns]
+        out.append('| ID | Client | Test | Expected | %s | Notes |' % ' | '.join(labels))
+        out.append('|' + '---|' * (5 + len(labels)))
+        for t in sec.get('test', []):
+            marks, notes = [], []
+            for label, results, info in columns:
+                key = CLIENT_KEY.get(info.get('client', ''), label)
+                if t['client'] != 'Both' and t['client'] != key:
+                    marks.append('N/A')
+                    continue
+                mark, msgs = cell(results.get(t['id'], []))
+                if t.get('smashbox') and not mark:
+                    msgs = ['not run']
+                marks.append(mark)
+                notes += ['%s: %s' % (label, m) for m in msgs]
+            out.append('| %s | %s | %s | %s | %s | %s |' % (
+                t['id'], t['client'], esc(t['test']), esc(t['expected']), ' | '.join(marks), esc('; '.join(notes))))
+        out.append('')
+
+    text = '\n'.join(out)
+    if args.output == '-':
+        sys.stdout.write(text)
+    else:
+        with open(args.output, 'w', encoding='utf-8') as f:
+            f.write(text)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
